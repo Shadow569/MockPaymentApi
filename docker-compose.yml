@@ -1,0 +1,104 @@
+version: "3.7"
+
+services:
+
+  ####################################################################################################
+  # app
+  ####################################################################################################
+  app:
+    build:
+      context: ./
+      dockerfile: Dockerfile
+    image: app
+    container_name: app
+    restart: unless-stopped
+    environment:
+      VIRTUAL_HOST: app.local
+      MYSQL_HOST: mysql
+      MYSQL_DB: payments
+      MYSQL_USER: dev
+      MYSQL_PASSWORD: test123
+    working_dir: /var/www/
+    volumes:
+      - ./:/var/www
+      - ~/.ssh:/root/.ssh
+    depends_on:
+      - db
+    networks:
+      - everypay
+
+  ####################################################################################################
+  # DATABASE (MySQL)
+  ####################################################################################################
+  db:
+    image: mysql:8.0
+    container_name: mysql
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_DATABASE: 'payments'
+      MYSQL_ROOT_PASSWORD: 'test123'
+      MYSQL_PASSWORD: 'test123'
+      MYSQL_USER: 'dev'
+      SERVICE_TAGS: dev
+      SERVICE_NAME: mysql
+    volumes:
+      - ./docker-compose/mysql/data:/var/lib/mysql
+      - ./docker-compose/mysql/logs:/var/log/mysql
+      - ./docker-compose/mysql/ql:/docker-entrypoint-initdb.d
+    networks:
+      - everypay
+  ####################################################################################################
+  # Nginx
+  ####################################################################################################
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ./:/var/www
+      - ./docker-compose/nginx:/etc/nginx/conf.d
+      - ./docker-compose/nginx/ssl:/etc/nginx/conf.d/ssl
+      - ./docker-compose/nginx/phpmyadmin.conf:/etc/nginx/conf.d/phpmyadmin.conf
+    networks:
+      - everypay
+
+  ####################################################################################################
+  # phpMyAdmin
+  ####################################################################################################
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    container_name: phpmyadmin
+    ports:
+      - 8080:80
+    links:
+      - db
+    restart: unless-stopped
+    environment:
+      PMA_HOST: 'mysql'
+      PMA_PORT: 3306
+      PMA_ARBITRARY: 1
+    networks:
+      - everypay
+
+  ####################################################################################################
+  # smtp4dev
+  ####################################################################################################
+  smtp4dev:
+    image: rnwood/smtp4dev:latest
+    container_name: smtp4dev
+    restart: unless-stopped
+    volumes:
+      - ./docker-compose/smtp4dev/data:/data
+    ports:
+      - "3000:80"
+      - "2525:25"
+    networks:
+      - everypay
+networks:
+  everypay:
+    driver: bridge
